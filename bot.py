@@ -14,6 +14,7 @@ WEBHOOK = os.environ["DISCORD_WEBHOOK_URL"]
 
 def send_to_discord(message):
     text = message.get("text") or message.get("caption") or ""
+
     if not text.strip():
         text = "[Повідомлення без тексту]"
 
@@ -21,6 +22,7 @@ def send_to_discord(message):
     content = content[:2000]
 
     data = json.dumps({"content": content}).encode("utf-8")
+
     request = urllib.request.Request(
         WEBHOOK,
         data=data,
@@ -28,18 +30,29 @@ def send_to_discord(message):
         method="POST"
     )
 
-    with urllib.request.urlopen(request, timeout=30):
-        pass
+    try:
+        with urllib.request.urlopen(request, timeout=30):
+            pass
+    except urllib.error.HTTPError as error:
+        print(f"Discord HTTP error: {error.code}")
+        print(error.read().decode("utf-8", errors="replace"))
+        raise
 
 
 def main():
-    state = json.loads(STATE_FILE.read_text()) if STATE_FILE.exists() else {}
+    state = (
+        json.loads(STATE_FILE.read_text())
+        if STATE_FILE.exists()
+        else {}
+    )
+
     offset = state.get("update_offset")
 
     params = {
         "timeout": 0,
         "allowed_updates": json.dumps(["channel_post"])
     }
+
     if offset is not None:
         params["offset"] = offset
 
@@ -50,8 +63,13 @@ def main():
 
     request = urllib.request.Request(url)
 
-    with urllib.request.urlopen(request, timeout=30) as response:
-        result = json.loads(response.read())
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            result = json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        print(f"Telegram HTTP error: {error.code}")
+        print(error.read().decode("utf-8", errors="replace"))
+        raise
 
     if not result.get("ok"):
         raise RuntimeError(result)
@@ -60,6 +78,7 @@ def main():
 
     for update in updates:
         post = update.get("channel_post")
+
         if post:
             send_to_discord(post)
 
