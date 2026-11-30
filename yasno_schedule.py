@@ -65,21 +65,30 @@ def send_discord(message):
 
 
 def format_day(name, info):
-    date = info.get("date", "Дата невідома")
+    date = info.get("date") or "Дата невідома"
     status = info.get("status", "Unknown")
     slots = info.get("slots") or []
 
-    result = [f"**{name} — {date[:10]}**"]
+    result = [f"**{name} — {str(date)[:10]}**"]
 
     if status == "EmergencyShutdowns":
-        result.append("🚨 Аварійні відключення. Плановий графік недоступний.")
+        result.append(
+            "🚨 Аварійні відключення. "
+            "Плановий графік недоступний."
+        )
+
     elif slots:
         result.append("📅 Планові інтервали:")
         result.append("```json")
-        result.append(json.dumps(slots, ensure_ascii=False, indent=2))
+        result.append(
+            json.dumps(slots, ensure_ascii=False, indent=2)
+        )
         result.append("```")
+
     else:
-        result.append("ℹ️ Планові інтервали ще не опубліковані.")
+        result.append(
+            "ℹ️ Планові інтервали ще не опубліковані."
+        )
 
     return "\n".join(result)
 
@@ -105,17 +114,23 @@ def main():
         f"🔌 **YASNO | Черга {QUEUE}**\n\n"
         f"{format_day('Сьогодні', schedule.get('today', {}))}\n\n"
         f"{format_day('Завтра', schedule.get('tomorrow', {}))}\n\n"
-        f"🕒 Останнє оновлення: {schedule.get('updatedOn', 'невідомо')}"
+        f"🕒 Останнє оновлення: "
+        f"{schedule.get('updatedOn', 'невідомо')}"
     )
 
-    if state.get("schedule") != current:
+    if (
+        state.get("schedule") != current
+        or not state.get("initial_message_sent")
+    ):
         send_discord(message)
-        print("Надіслано оновлення в Discord.")
+        state["initial_message_sent"] = True
+        print("Надіслано повідомлення в Discord.")
     else:
         print("Змін у графіку немає.")
 
     state["schedule"] = current
     state["updated_on"] = schedule.get("updatedOn")
+
     save_state(state)
 
 
