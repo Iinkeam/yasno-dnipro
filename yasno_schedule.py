@@ -11,7 +11,7 @@ URL = (
 )
 
 QUEUE = "17.1"
-STATE_FILE = Path("schedule_state.json")
+STATE_FILE = Path(__file__).resolve().parent / "schedule_state.json"
 KYIV = ZoneInfo("Europe/Kyiv")
 
 
