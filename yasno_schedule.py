@@ -1,3 +1,4 @@
+import os
 import json
 import urllib.request
 
@@ -23,6 +24,23 @@ def get_schedule():
 
     return data[QUEUE]
 
+def send_discord(message):
+    webhook = os.environ["DISCORD_WEBHOOK_URL"]
+
+    payload = json.dumps({
+        "content": message
+    }).encode("utf-8")
+
+    request = urllib.request.Request(
+        webhook,
+        data=payload,
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "DiscordBot (https://github.com/Iinkeam/yasno-dnipro, 1.0)"
+        }
+    )
+
+    urllib.request.urlopen(request, timeout=30)
 
 def main():
     schedule = get_schedule()
