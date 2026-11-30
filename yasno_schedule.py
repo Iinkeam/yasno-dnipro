@@ -64,6 +64,26 @@ def send_discord(message):
         response.read()
 
 
+def format_day(name, info):
+    date = info.get("date", "Дата невідома")
+    status = info.get("status", "Unknown")
+    slots = info.get("slots") or []
+
+    result = [f"**{name} — {date[:10]}**"]
+
+    if status == "EmergencyShutdowns":
+        result.append("🚨 Аварійні відключення. Плановий графік недоступний.")
+    elif slots:
+        result.append("📅 Планові інтервали:")
+        result.append("```json")
+        result.append(json.dumps(slots, ensure_ascii=False, indent=2))
+        result.append("```")
+    else:
+        result.append("ℹ️ Планові інтервали ще не опубліковані.")
+
+    return "\n".join(result)
+
+
 def main():
     schedule = get_schedule()
     state = load_state()
@@ -81,24 +101,16 @@ def main():
         }
     }
 
-    previous = state.get("schedule")
+    message = (
+        f"🔌 **YASNO | Черга {QUEUE}**\n\n"
+        f"{format_day('Сьогодні', schedule.get('today', {}))}\n\n"
+        f"{format_day('Завтра', schedule.get('tomorrow', {}))}\n\n"
+        f"🕒 Останнє оновлення: {schedule.get('updatedOn', 'невідомо')}"
+    )
 
-    if previous is None:
-        send_discord(
-            "🔌 **YASNO | Моніторинг запущено**\n"
-            "Черга: `17.1`\n"
-            "Отримано перші дані графіка."
-        )
-
-    elif current != previous:
-        send_discord(
-            "🔔 **YASNO | Зміна графіка!**\n"
-            f"Черга: `17.1`\n"
-            f"```json\n"
-            f"{json.dumps(current, ensure_ascii=False, indent=2)}\n"
-            f"```"
-        )
-
+    if state.get("schedule") != current:
+        send_discord(message)
+        print("Надіслано оновлення в Discord.")
     else:
         print("Змін у графіку немає.")
 
