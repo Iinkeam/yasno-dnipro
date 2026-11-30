@@ -3,6 +3,8 @@ import os
 import json
 import urllib.request
 from pathlib import Path
+from datetime import datetime, time
+from zoneinfo import ZoneInfo
 
 URL = (
     "https://app.yasno.ua/api/blackout-service/public/"
@@ -11,6 +13,7 @@ URL = (
 
 QUEUE = "17.1"
 STATE_FILE = Path("schedule_state.json")
+KYIV = ZoneInfo("Europe/Kyiv")
 
 
 def get_schedule():
@@ -64,6 +67,22 @@ def send_discord(message):
         response.read()
 
 
+def format_update_time(value):
+    if not value:
+        return "невідомо"
+
+    try:
+        updated = datetime.fromisoformat(
+            value.replace("Z", "+00:00")
+        )
+        updated = updated.astimezone(KYIV)
+
+        return updated.strftime("%d.%m.%Y о %H:%M:%S")
+
+    except (ValueError, TypeError):
+        return str(value)
+
+
 def format_day(name, info):
     date = info.get("date") or "Дата невідома"
     status = info.get("status", "Unknown")
@@ -97,6 +116,9 @@ def main():
     schedule = get_schedule()
     state = load_state()
 
+    now = datetime.now(KYIV)
+    today = now.date().isoformat()
+
     current = {
         "today": {
             "date": schedule.get("today", {}).get("date"),
@@ -110,23 +132,41 @@ def main():
         }
     }
 
-    message = (
-        f"🔌 **YASNO | Черга {QUEUE}**\n\n"
-        f"{format_day('Сьогодні', schedule.get('today', {}))}\n\n"
-        f"{format_day('Завтра', schedule.get('tomorrow', {}))}\n\n"
-        f"🕒 Останнє оновлення: "
-        f"{schedule.get('updatedOn', 'невідомо')}"
+    schedule_changed = state.get("schedule") != current
+    first_message = not state.get("initial_message_sent")
+
+    daily_report_due = (
+        now.time() >= time(6, 0)
+        and state.get("daily_report_date") != today
     )
 
-    if (
-        state.get("schedule") != current
-        or not state.get("initial_message_sent")
-    ):
+    if schedule_changed or first_message or daily_report_due:
+
+        if daily_report_due:
+            heading = "☀️ **Щоденне зведення YASNO**"
+        else:
+            heading = "🔔 **Оновлення графіка YASNO**"
+
+        message = (
+            f"{heading}\n"
+            f"🔌 **Черга {QUEUE}**\n\n"
+            f"{format_day('Сьогодні', schedule.get('today', {}))}\n\n"
+            f"{format_day('Завтра', schedule.get('tomorrow', {}))}\n\n"
+            f"🕒 Останнє оновлення графіка: "
+            f"{format_update_time(schedule.get('updatedOn'))}"
+        )
+
         send_discord(message)
+
         state["initial_message_sent"] = True
-        print("Надіслано повідомлення в Discord.")
+
+        if daily_report_due:
+            state["daily_report_date"] = today
+
+        print("Повідомлення надіслано в Discord.")
+
     else:
-        print("Змін у графіку немає.")
+        print("Змін немає. Щоденне зведення вже надіслано.")
 
     state["schedule"] = current
     state["updated_on"] = schedule.get("updatedOn")
