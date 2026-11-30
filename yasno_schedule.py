@@ -2,8 +2,7 @@
 import os
 import json
 import urllib.request
-from datetime import datetime
-from zoneinfo import ZoneInfo
+from pathlib import Path
 
 URL = (
     "https://app.yasno.ua/api/blackout-service/public/"
@@ -11,6 +10,7 @@ URL = (
 )
 
 QUEUE = "17.1"
+STATE_FILE = Path("schedule_state.json")
 
 
 def get_schedule():
@@ -28,11 +28,21 @@ def get_schedule():
     return data[QUEUE]
 
 
-def send_discord(message):
-    webhook = os.environ.get("DISCORD_WEBHOOK_URL")
+def load_state():
+    if not STATE_FILE.exists():
+        return {}
 
-    if not webhook:
-        raise RuntimeError("Не знайдено DISCORD_WEBHOOK_URL")
+    with STATE_FILE.open("r", encoding="utf-8") as file:
+        return json.load(file)
+
+
+def save_state(state):
+    with STATE_FILE.open("w", encoding="utf-8") as file:
+        json.dump(state, file, ensure_ascii=False, indent=2)
+
+
+def send_discord(message):
+    webhook = os.environ["DISCORD_WEBHOOK_URL"]
 
     payload = json.dumps({
         "content": message
@@ -51,62 +61,50 @@ def send_discord(message):
     )
 
     with urllib.request.urlopen(request, timeout=30) as response:
-        if response.status not in (200, 204):
-            raise RuntimeError(
-                f"Discord повернув статус {response.status}"
-            )
-
-
-def format_day(info, title):
-    date = info.get("date", "Невідома дата")
-    status = info.get("status", "Unknown")
-    slots = info.get("slots", [])
-
-    result = [f"\n**{title} ({date[:10]})**"]
-
-    if status == "EmergencyShutdowns":
-        result.append(
-            "⚠️ Аварійні відключення. "
-            "Плановий графік наразі недоступний."
-        )
-    elif not slots:
-        result.append(
-            "ℹ️ Планові інтервали не опубліковані."
-        )
-    else:
-        result.append(
-            "Інтервали:\n" +
-            json.dumps(slots, ensure_ascii=False, indent=2)
-        )
-
-    return "\n".join(result)
+        response.read()
 
 
 def main():
     schedule = get_schedule()
+    state = load_state()
 
-    messages = [
-        "⚡ **Графік електропостачання — черга 17.1**"
-    ]
+    current = {
+        "today": {
+            "date": schedule.get("today", {}).get("date"),
+            "status": schedule.get("today", {}).get("status"),
+            "slots": schedule.get("today", {}).get("slots", [])
+        },
+        "tomorrow": {
+            "date": schedule.get("tomorrow", {}).get("date"),
+            "status": schedule.get("tomorrow", {}).get("status"),
+            "slots": schedule.get("tomorrow", {}).get("slots", [])
+        }
+    }
 
-    messages.append(
-        format_day(schedule.get("today", {}), "Сьогодні")
-    )
+    previous = state.get("schedule")
 
-    messages.append(
-        format_day(schedule.get("tomorrow", {}), "Завтра")
-    )
+    if previous is None:
+        send_discord(
+            "🔌 **YASNO | Моніторинг запущено**\n"
+            "Черга: `17.1`\n"
+            "Отримано перші дані графіка."
+        )
 
-    updated = schedule.get("updatedOn", "невідомо")
-    messages.append(f"\nОновлено: {updated}")
+    elif current != previous:
+        send_discord(
+            "🔔 **YASNO | Зміна графіка!**\n"
+            f"Черга: `17.1`\n"
+            f"```json\n"
+            f"{json.dumps(current, ensure_ascii=False, indent=2)}\n"
+            f"```"
+        )
 
-    message = "\n".join(messages)
+    else:
+        print("Змін у графіку немає.")
 
-    print(message)
-
-    send_discord(message)
-
-    print("\n✅ Повідомлення відправлено в Discord")
+    state["schedule"] = current
+    state["updated_on"] = schedule.get("updatedOn")
+    save_state(state)
 
 
 if __name__ == "__main__":
