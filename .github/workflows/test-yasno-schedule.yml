@@ -17,4 +17,6 @@ jobs:
           python-version: "3.12"
 
       - name: Run YASNO monitor
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: python yasno_schedule.py
