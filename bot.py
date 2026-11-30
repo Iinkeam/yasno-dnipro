@@ -11,12 +11,30 @@ STATE_FILE = Path("state.json")
 TOKEN = os.environ["TELEGRAM_BOT_TOKEN"]
 WEBHOOK = os.environ["DISCORD_WEBHOOK_URL"]
 
+KEYWORDS = [
+    "світло",
+    "електроенергі",
+    "електропостач",
+    "відключ",
+    "відновлен",
+    "графік",
+    "черга",
+    "аварійн",
+    "енерг",
+    "знеструм",
+    "обмежен"
+]
+
+
+def is_relevant(message):
+    text = message.get("text") or message.get("caption") or ""
+    text = text.lower()
+
+    return any(keyword in text for keyword in KEYWORDS)
+
 
 def send_to_discord(message):
     text = message.get("text") or message.get("caption") or ""
-
-    if not text.strip():
-        text = "[Повідомлення без тексту]"
 
     content = "⚡ **Сповіщення про електропостачання**\n" + text
     content = content[:2000]
@@ -33,13 +51,8 @@ def send_to_discord(message):
         method="POST"
     )
 
-    try:
-        with urllib.request.urlopen(request, timeout=30):
-            print("Повідомлення успішно надіслано в Discord")
-    except urllib.error.HTTPError as error:
-        print(f"Discord HTTP error: {error.code}")
-        print(error.read().decode("utf-8", errors="replace"))
-        raise
+    with urllib.request.urlopen(request, timeout=30):
+        print("Повідомлення надіслано в Discord")
 
 
 def main():
@@ -66,13 +79,8 @@ def main():
 
     request = urllib.request.Request(url)
 
-    try:
-        with urllib.request.urlopen(request, timeout=30) as response:
-            result = json.loads(response.read())
-    except urllib.error.HTTPError as error:
-        print(f"Telegram HTTP error: {error.code}")
-        print(error.read().decode("utf-8", errors="replace"))
-        raise
+    with urllib.request.urlopen(request, timeout=30) as response:
+        result = json.loads(response.read())
 
     if not result.get("ok"):
         raise RuntimeError(result)
@@ -81,8 +89,14 @@ def main():
 
     for update in updates:
         post = update.get("channel_post")
-        if post:
+
+        if not post:
+            continue
+
+        if is_relevant(post):
             send_to_discord(post)
+        else:
+            print("Повідомлення пропущено: не стосується світла")
 
     if updates:
         state["update_offset"] = max(
