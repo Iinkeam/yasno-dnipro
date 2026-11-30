@@ -26,13 +26,16 @@ def send_to_discord(message):
     request = urllib.request.Request(
         WEBHOOK,
         data=data,
-        headers={"Content-Type": "application/json"},
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "DiscordBot (https://github.com/Iinkeam/yasno-dnipro, 1.0)"
+        },
         method="POST"
     )
 
     try:
         with urllib.request.urlopen(request, timeout=30):
-            pass
+            print("Повідомлення успішно надіслано в Discord")
     except urllib.error.HTTPError as error:
         print(f"Discord HTTP error: {error.code}")
         print(error.read().decode("utf-8", errors="replace"))
@@ -78,7 +81,6 @@ def main():
 
     for update in updates:
         post = update.get("channel_post")
-
         if post:
             send_to_discord(post)
 
