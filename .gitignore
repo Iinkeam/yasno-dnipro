@@ -1,3 +1,4 @@
 schedule_state.json
 yasno.log
 .lock
+__pycache__/
